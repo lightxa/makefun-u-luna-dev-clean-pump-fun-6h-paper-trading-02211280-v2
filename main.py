@@ -43,30 +43,32 @@ BUY_SLIPPAGE_BPS = 1_500
 SELL_SLIPPAGE_BPS = 3_000
 
 # --- entry gates (strict tier) ------------------------------------------------
-MIN_REAL_RESERVE = 1_400_000_000         # cap then allows >= 0.014 SOL
+MIN_REAL_RESERVE = 6_000_000_000         # cap then allows >= 0.014 SOL
 MAX_REAL_RESERVE = 90_000_000_000        # very deep curves rarely move enough
-MIN_TRADES = 10
-MIN_BUYERS = 6
-MIN_BUY_SHARE = 0.62                     # buy SOL / all SOL, recent window
-MIN_MOMENTUM = 0.06                      # price gain over the lookback
-MAX_MOMENTUM = 0.85                      # beyond this it is a chase, not a trend
-MAX_PULLBACK_FROM_PEAK = 0.10
+MIN_TRADES = 20
+MIN_BUYERS = 10
+MIN_BUY_SHARE = 0.72                     # buy SOL / all SOL, recent window
+MIN_MOMENTUM = 0.10                      # price gain over the lookback
+MAX_MOMENTUM = 0.60                      # beyond this it is a chase, not a trend
+MAX_PULLBACK_FROM_PEAK = 0.06
 FLOW_WINDOW_SLOTS = 160
 PRICE_LOOKBACK_SLOTS = 90
 
 # --- exits --------------------------------------------------------------------
-STOP_RATIO = 0.82                        # mark value / cost
-HARD_TAKE_PROFIT = 2.30
-TRAIL_ARM_RATIO = 1.45                   # trailing stop arms here ...
-TRAIL_GIVEBACK = 0.13                    # ... and exits 13% under the peak mark
+STOP_RATIO = 0.86                        # mark value / cost
+HARD_TAKE_PROFIT = 2.00
+TRAIL_ARM_RATIO = 1.35                   # trailing stop arms here ...
+TRAIL_GIVEBACK = 0.10                    # ... and exits 13% under the peak mark
 FLOW_EXIT_RATIO = 1.03                   # take a small win if flow flips hard
 MAX_HOLD_SLOTS = 2_400                   # ~16 minutes at 400 ms slots
-STALE_HOLD_SLOTS = 900                   # leave a flat trade sooner
+STALE_HOLD_SLOTS = 600                   # leave a flat trade sooner
 STALE_RATIO = 1.04
 
 # --- bookkeeping --------------------------------------------------------------
 PRUNE_AFTER_SLOTS = 6_000
 MAX_TRACKED = 4_000
+MAX_ENTRIES = 80
+ENTRY_COOLDOWN_SLOTS = 45
 
 
 class MintStats:
@@ -87,6 +89,7 @@ entered = set()                          # mints we have ever sent a buy for
 entry_meta = {}                          # mint -> dict(slot, real_reserve, peak_ratio)
 selling = set()                          # mints with a sell already sent
 first_slot = None
+last_entry_slot = -10**9
 
 
 def curve_price(curve):
@@ -246,7 +249,7 @@ def entry_score(state, mint, relax):
         return None
     # Net inflow relative to depth: demand that is actually moving the curve.
     net_flow_ratio = (buy - sell) / real if real else 0.0
-    if relax == 0 and net_flow_ratio < 0.015:
+    if relax == 0 and net_flow_ratio < 0.04:
         return None
 
     score = (
@@ -321,7 +324,7 @@ def exit_orders(state, budget):
 
 
 def on_batch(state, batch):
-    global first_slot
+    global first_slot, last_entry_slot
     if first_slot is None:
         first_slot = batch["slot"]
     touched = update_stats(state, batch)
@@ -344,6 +347,8 @@ def on_batch(state, batch):
     if equity < capital * 0.85:
         size_factor = 0.35
 
+    if len(entered) >= MAX_ENTRIES or batch["slot"] - last_entry_slot < ENTRY_COOLDOWN_SLOTS:
+        return orders
     slots = caps["max_open_positions"] - state.committed_position_count()
     # Positions we are exiting this batch still occupy their slot until the
     # sell fills, so they are deliberately not counted as free here.
@@ -374,6 +379,7 @@ def on_batch(state, batch):
             continue
         curve = state.curves[mint]
         entered.add(mint)
+        last_entry_slot = batch["slot"]
         entry_meta[mint] = {
             "slot": batch["slot"],
             "real_reserve": curve.real_quote_reserves,
