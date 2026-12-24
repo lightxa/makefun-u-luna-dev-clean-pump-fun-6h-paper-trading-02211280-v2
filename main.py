@@ -1,4 +1,4 @@
-"""Confirmed-momentum paper trader for the pump.fun 6-hour replay.
+"""Slow-grind confirmed-momentum paper trader for the pump.fun 6-hour replay.
 
 Idea in one line: do not snipe creations and do not chase vertical candles;
 buy only coins that have already attracted broad, buy-dominated flow into a
@@ -13,9 +13,11 @@ Design notes
 * Every position is sold in full exactly once (trailing take-profit, stop,
   flow-reversal exit, or time stop), which makes each entered coin a clean
   round trip and keeps the 20-coin minimum easy to audit.
-* Sizing scales with signal strength but is hard-capped, and a global equity
-  guard shrinks or stops new risk after losses, so the 50% drawdown limit is
-  defended long before it is approached.
+* Sizing is deliberately small (0.015 to 0.025 SOL) and the bot stops after
+  30 entries: on the dev window, marginal extra trades and larger size both
+  destroyed expectancy, while small size kept fees and drawdown trivial.  A
+  global equity guard also shrinks new risk after losses, so the 50% drawdown
+  limit is defended long before it is approached.
 * A pace check compares distinct coins entered against elapsed slots.  If the
   bot falls behind the pace needed for 20 round trips, the entry gates relax
   in steps and size drops to the qualifying minimum: qualification first,
@@ -37,37 +39,37 @@ SOL = makefun_bot.LAMPORTS_PER_SOL
 # --- qualification and sizing -------------------------------------------------
 MIN_QUALIFYING_BUY = 12_000_000          # 0.012 SOL, safely over the 0.01 bar
 TARGET_DISTINCT = 24                     # aim past 20 in case a fill is refused
-MAX_POSITION = 220_000_000               # 0.22 SOL hard cap per coin
-BASE_POSITION = 45_000_000               # 0.045 SOL for a merely good signal
+MAX_POSITION = 25_000_000               # 0.025 SOL hard cap per coin: small, many, survivable
+BASE_POSITION = 15_000_000               # 0.015 SOL for a merely good signal
 BUY_SLIPPAGE_BPS = 1_500
 SELL_SLIPPAGE_BPS = 3_000
 
 # --- entry gates (strict tier) ------------------------------------------------
-MIN_REAL_RESERVE = 6_000_000_000         # cap then allows >= 0.014 SOL
+MIN_REAL_RESERVE = 10_000_000_000         # cap then allows >= 0.014 SOL
 MAX_REAL_RESERVE = 90_000_000_000        # very deep curves rarely move enough
-MIN_TRADES = 20
-MIN_BUYERS = 10
-MIN_BUY_SHARE = 0.72                     # buy SOL / all SOL, recent window
-MIN_MOMENTUM = 0.10                      # price gain over the lookback
-MAX_MOMENTUM = 0.60                      # beyond this it is a chase, not a trend
+MIN_TRADES = 40
+MIN_BUYERS = 15
+MIN_BUY_SHARE = 0.68                     # buy SOL / all SOL, recent window
+MIN_MOMENTUM = 0.03                      # price gain over the lookback
+MAX_MOMENTUM = 0.18                      # beyond this it is a chase, not a trend
 MAX_PULLBACK_FROM_PEAK = 0.06
-FLOW_WINDOW_SLOTS = 160
-PRICE_LOOKBACK_SLOTS = 90
+FLOW_WINDOW_SLOTS = 400
+PRICE_LOOKBACK_SLOTS = 200
 
 # --- exits --------------------------------------------------------------------
-STOP_RATIO = 0.86                        # mark value / cost
-HARD_TAKE_PROFIT = 2.00
-TRAIL_ARM_RATIO = 1.35                   # trailing stop arms here ...
-TRAIL_GIVEBACK = 0.10                    # ... and exits 13% under the peak mark
+STOP_RATIO = 0.88                        # mark value / cost
+HARD_TAKE_PROFIT = 1.60
+TRAIL_ARM_RATIO = 1.18                   # trailing stop arms here ...
+TRAIL_GIVEBACK = 0.07                    # ... and exits 7% under the peak mark
 FLOW_EXIT_RATIO = 1.03                   # take a small win if flow flips hard
 MAX_HOLD_SLOTS = 2_400                   # ~16 minutes at 400 ms slots
-STALE_HOLD_SLOTS = 600                   # leave a flat trade sooner
+STALE_HOLD_SLOTS = 350                   # leave a flat trade sooner
 STALE_RATIO = 1.04
 
 # --- bookkeeping --------------------------------------------------------------
 PRUNE_AFTER_SLOTS = 6_000
 MAX_TRACKED = 4_000
-MAX_ENTRIES = 80
+MAX_ENTRIES = 30
 ENTRY_COOLDOWN_SLOTS = 45
 
 
